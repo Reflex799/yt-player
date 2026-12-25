@@ -17,6 +17,7 @@ input{flex:1;min-width:0}
 .card div{font-size:12px;height:34px;overflow:hidden}
 #player{position:absolute;inset:0;background:#000;display:none}
 iframe{width:100%;height:100%;border:0}
+#vol{flex:0 0 22%;padding:0;accent-color:#5aa7e0}
 #keys{display:none;padding:4px;background:#131a2e}
 .row{display:flex;gap:4px;margin-top:4px}
 .row button{flex:1;padding:0;height:min(40px,9vh)}
@@ -24,7 +25,7 @@ iframe{width:100%;height:100%;border:0}
 </style>
 </head>
 <body>
-<div id="bar"><button id="back">Results</button><input id="q" placeholder="Search YouTube" autocomplete="off" /><button id="go">Search</button><button id="pop">Popular</button></div>
+<div id="bar"><button id="back">Results</button><input id="q" placeholder="Search YouTube" autocomplete="off" /><button id="go">Search</button><button id="pop">Popular</button><button id="mute">Mute</button><input id="vol" type="range" min="0" max="100" aria-label="Video volume" /></div>
 <div id="main"><div id="list"></div><div id="player"></div></div>
 <div id="keys"></div>
 <script>
@@ -33,17 +34,45 @@ const params = new URLSearchParams(location.search);
 const apiKey = new URLSearchParams(location.hash.slice(1)).get('key') || '';
 const decode = s => new DOMParser().parseFromString(s, 'text/html').documentElement.textContent;
 
+let yt = null, level = 70, muted = false;
+try { const n = localStorage.getItem('vol'); if (n !== null) level = Number(n); } catch (e) {}
+function applyVolume() {
+  $('vol').value = level;
+  $('mute').textContent = muted ? 'Unmute' : 'Mute';
+  if (!yt || !yt.setVolume) return;
+  yt.setVolume(level);
+  if (muted) yt.mute(); else yt.unMute();
+}
+function attach() {
+  const f = document.querySelector('#player iframe');
+  if (f && window.YT && YT.Player) yt = new YT.Player(f, { events: { onReady: applyVolume } });
+}
+window.onYouTubeIframeAPIReady = attach;
+$('vol').oninput = () => {
+  level = Number($('vol').value);
+  muted = false;
+  try { localStorage.setItem('vol', level); } catch (e) {}
+  applyVolume();
+};
+$('mute').onclick = () => { muted = !muted; applyVolume(); };
+applyVolume();
+const api = document.createElement('script');
+api.src = 'https://www.youtube.com/iframe_api';
+document.head.append(api);
+
 function play(v, list) {
   const f = document.createElement('iframe');
   f.referrerPolicy = 'strict-origin-when-cross-origin';
   f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
   f.allowFullscreen = true;
-  f.src = 'https://www.youtube.com/embed/' + (v || 'videoseries') + '?playsinline=1&autoplay=1' + (list ? '&list=' + list : '');
+  f.src = 'https://www.youtube.com/embed/' + (v || 'videoseries') + '?enablejsapi=1&playsinline=1&autoplay=1&origin=' + encodeURIComponent(location.origin) + (list ? '&list=' + list : '');
   $('player').replaceChildren(f);
   $('player').style.display = 'block';
   $('keys').style.display = 'none';
+  attach();
 }
 function browse() {
+  yt = null;
   $('player').replaceChildren();
   $('player').style.display = 'none';
 }
